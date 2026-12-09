@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="demo-token" content="__DEMO_TOKEN__">
+<title>T2-Phage · Desktop Status Demo</title>
+<style>
+:root{color-scheme:dark;font:100% system-ui,sans-serif;background:#10131c;color:#edf2fb;accent-color:#8cf0d5}
+body{margin:0}main{max-width:38rem;margin:5vh auto;padding:1.25rem}
+.eyebrow{color:#8cf0d5;font-size:.85rem;letter-spacing:.13em;text-transform:uppercase}
+p{line-height:1.55;color:#bcc7dc}.panel{padding:1.4rem;border:1px solid #394863;border-radius:1rem;background:#191f2e}
+progress{width:100%;height:1.1rem}button{font:inherit;margin:.75rem .3rem 0 0;padding:.55rem .85rem;border:1px solid #657795;border-radius:.5rem}
+button:not(:disabled){cursor:pointer;background:#8cf0d5;color:#10131c}button:focus-visible{outline:3px solid #f5bd71;outline-offset:3px}
+li{margin:.3rem 0}#error{color:#ffadba}
+</style>
+</head>
+<body><main>
+<div class="eyebrow">T2-Phage OS · v0.1 prototype demo</div>
+<h1>Desktop task status</h1>
+<p>A simulated job, one execution slot and a live event history. No model or OS service is connected.</p>
+<div class="panel">
+<p id="status" role="status">Connecting…</p>
+<label for="progress">Task progress</label>
+<progress id="progress" max="100" value="0"></progress>
+<span id="pct">0%</span><br>
+<button id="start" disabled>Start task</button>
+<button id="cancel" disabled>Cancel task</button>
+<p id="error" role="alert" hidden></p>
+<h2>Recent transitions</h2>
+<ol id="events"></ol>
+</div>
+<p>Try cancelling a running task, then start a new run after the slot is released.</p>
+<noscript>JavaScript is required for the interactive status view.</noscript>
+</main>
+<script>
+const element = id => document.getElementById(id);
+const token = document.querySelector('meta[name="demo-token"]').content;
+let busy = false;
+function render(data) {
+  const status = 'State: ' + data.state + ' · Slot: ' +
+    (data.slotOccupied ? 'occupied' : 'free') + ' · Run: ' + (data.run || 'none');
+  if (element('status').textContent !== status) element('status').textContent = status;
+  element('progress').value = data.progress;
+  element('pct').textContent = data.progress + '%';
+  element('start').disabled = data.slotOccupied;
+  element('cancel').disabled = data.state !== 'running';
+  const events = data.events.map(event => 'Run ' + event.run + ': ' + event.state);
+  if (element('events').dataset.key !== JSON.stringify(events)) {
+    element('events').dataset.key = JSON.stringify(events);
+    element('events').replaceChildren(...events.map(entry => {
+      const row = document.createElement('li');
+      row.textContent = entry;
+      return row;
+    }));
+  }
+}
+async function update(action) {
+  if (busy) return;
+  busy = true;
+  try {
+    const response = await fetch(action ? '/api/' + action : '/api/status',
+      action ? {method:'POST', headers:{'X-Demo-Token': token}} : {});
+    if (!response.ok && response.status !== 409) throw Error('Unexpected response');
+    render(await response.json());
+    element('error').hidden = true;
+  } catch (_) {
+    element('error').textContent = 'Unable to reach the local demo. Is it still running?';
+    element('error').hidden = false;
+    element('start').disabled = element('cancel').disabled = true;
+  } finally { busy = false; }
+}
+element('start').addEventListener('click', () => update('start'));
+element('cancel').addEventListener('click', () => update('cancel'));
+update();
+setInterval(update, 200);
+</script>
+</body></html>
